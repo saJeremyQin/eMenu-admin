@@ -11,6 +11,13 @@ COPY package*.json ./
 # Using --legacy-peer-deps here avoids ERESOLVE failures in the container build.
 RUN npm ci --legacy-peer-deps --silent
 
+ARG VITE_USER_POOL_ID
+ARG VITE_USER_POOL_CLIENT_ID
+ARG VITE_GRAPHQL_ENDPOINT
+ARG VITE_APPSYNC_API_KEY
+ARG VITE_PRESIGNED_URL_GENERATOR
+ARG VITE_RESTAURANT_ASSETS_BUCKET
+ARG VITE_DISH_IMAGES_BUCKET
 # Copy source code
 COPY . .
 
