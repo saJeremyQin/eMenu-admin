@@ -21,4 +21,10 @@ resource "aws_ecs_service" "this" {
 
   depends_on = [aws_alb_listener.this]
 
+  # The CI pipeline deploys new images by registering task definition revisions.
+  # Terraform creates the service and its first task definition, then leaves that to CI.
+  lifecycle {
+    ignore_changes = [task_definition]
+  }
+
 }

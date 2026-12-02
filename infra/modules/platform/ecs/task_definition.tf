@@ -8,6 +8,7 @@ resource "aws_ecs_task_definition" "this" {
 
   execution_role_arn = aws_iam_role.ecs_task_execution_role.arn
 
+  # No VITE_* env here: Vite bakes them into the JS at build time (docker build --build-arg in CI).
   container_definitions = jsonencode([
     {
       name  = "${var.service_name}-${var.environment}"
@@ -15,21 +16,6 @@ resource "aws_ecs_task_definition" "this" {
       portMappings = [
         {
           containerPort = var.container_port
-        }
-      ],
-      environment = [
-        {
-          name  = "VITE_PRESIGNED_URL_GENERATOR"
-          value = var.presigned_url_generator
-        },
-        {
-          name  = "VITE_DISH_IMAGES_BUCKET"
-          value = var.dish_images_bucket
-        }
-        ,
-        {
-          name  = "VITE_RESTAURANT_ASSETS_BUCKET"
-          value = var.restaurant_assets_bucket
         }
       ],
       logConfiguration = {
@@ -45,7 +31,7 @@ resource "aws_ecs_task_definition" "this" {
 }
 
 resource "aws_iam_role" "ecs_task_execution_role" {
-  name = "emenu-admin-task-exectuion-role"
+  name = "${var.repo_name}-${var.environment}-task-execution-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17",

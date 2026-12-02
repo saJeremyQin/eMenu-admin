@@ -51,21 +51,6 @@ variable "repo_name" {
 
 }
 
-variable "presigned_url_generator_url" {
-  description = "Presigned URL Generator Lambda URL from eMenu-backend"
-  type        = string
-}
-
-variable "restaurant_assets_bucket" {
-  description = "S3 bucket name for restaurant assets from eMenu-backend"
-  type        = string
-}
-
-variable "dish_images_bucket" {
-  description = "S3 bucket name for dish images from eMenu-backend"
-  type        = string
-}
-
 
 module "ecs" {
   source       = "./ecs"
@@ -82,11 +67,6 @@ module "ecs" {
 
   public_subnet_a_id = var.public_subnet_a_id
   public_subnet_b_id = var.public_subnet_b_id
-
-  # Backend configuration from remote state
-  presigned_url_generator  = var.presigned_url_generator_url
-  dish_images_bucket       = var.dish_images_bucket
-  restaurant_assets_bucket = var.restaurant_assets_bucket
 
   environment = var.environment
 }
