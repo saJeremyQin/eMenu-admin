@@ -1,0 +1,156 @@
+name: CI Test and Deploy
+
+# PR to dev/master: tests only. Push to dev: tests, then build and deploy to the dev ECS service.
+# Phase "admin prod" adds master -> prod (environment and names picked from the branch).
+on:
+  push:
+    branches: [dev]
+    paths: &app_paths
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "nginx.conf"
+      - ".github/workflows/docker-deploy.yml"
+  pull_request:
+    branches: [dev, master]
+    paths: *app_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write          # OIDC token for AWS
+
+env:
+  ENVIRONMENT: dev
+  AWS_REGION: ap-southeast-2
+  ECR_REPOSITORY: emenu/emenu-admin-dev
+  ECS_CLUSTER: emenu-admin-dev-cluster
+  ECS_SERVICE: emenu-admin-dev-service
+
+# Deploys queue (never two at once on one service). A new push to a PR cancels its older test run.
+concurrency:
+  group: admin-${{ github.event_name == 'pull_request' && github.ref || 'deploy-dev' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Runs the unit and integration tests once, with a coverage report.
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+  deploy:
+    needs: test
+    # Push to dev, or a manual run from dev. The dev Environment's branch rule also enforces this.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
+    environment: dev
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Vite bakes VITE_* into the JS at build time, so they are passed as build args
+      # (from the dev Environment variables), not set on the ECS container.
+      - name: Build docker image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          VITE_USER_POOL_ID: ${{ vars.VITE_USER_POOL_ID }}
+          VITE_USER_POOL_CLIENT_ID: ${{ vars.VITE_USER_POOL_CLIENT_ID }}
+          VITE_GRAPHQL_ENDPOINT: ${{ vars.VITE_GRAPHQL_ENDPOINT }}
+          VITE_APPSYNC_API_KEY: ${{ vars.VITE_APPSYNC_API_KEY }}
+          VITE_PRESIGNED_URL_GENERATOR: ${{ vars.VITE_PRESIGNED_URL_GENERATOR }}
+          VITE_RESTAURANT_ASSETS_BUCKET: ${{ vars.VITE_RESTAURANT_ASSETS_BUCKET }}
+          VITE_DISH_IMAGES_BUCKET: ${{ vars.VITE_DISH_IMAGES_BUCKET }}
+        run: |
+          VARS="VITE_USER_POOL_ID VITE_USER_POOL_CLIENT_ID VITE_GRAPHQL_ENDPOINT VITE_APPSYNC_API_KEY
+                VITE_PRESIGNED_URL_GENERATOR VITE_RESTAURANT_ASSETS_BUCKET VITE_DISH_IMAGES_BUCKET"
+
+          # Fail fast: a missing value would build an app that can't reach the backend.
+          BUILD_ARGS=""
+          for v in $VARS; do
+            [ -n "${!v}" ] || { echo "::error::$v is not set in the $ENVIRONMENT Environment"; exit 1; }
+            BUILD_ARGS="$BUILD_ARGS --build-arg $v"     # name only: docker takes the value from the env
+          done
+
+          IMAGE_TAG="${GITHUB_SHA::10}"
+          FULL_IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          echo "🔨 Building $FULL_IMAGE_URI for $ENVIRONMENT"
+          docker build $BUILD_ARGS -t "$FULL_IMAGE_URI" .
+
+          echo "FULL_IMAGE_URI=$FULL_IMAGE_URI" >> "$GITHUB_ENV"
+
+      - name: Push image to ECR
+        run: docker push "$FULL_IMAGE_URI"
+
+      - name: Deploy to ECS
+        run: |
+          echo "🧾 Reading current task definition from the service..."
+          CURRENT_TASK_DEF_ARN=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].taskDefinition' \
+            --output text)
+
+          aws ecs describe-task-definition \
+            --task-definition "$CURRENT_TASK_DEF_ARN" \
+            --query 'taskDefinition' > task-def.json
+
+          # Same task definition, new image. Drop the read-only fields register-task-definition rejects.
+          jq --arg IMAGE "$FULL_IMAGE_URI" '
+            .containerDefinitions[0].image = $IMAGE |
+            del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                .compatibilities, .registeredAt, .registeredBy)
+          ' task-def.json > task-def-new.json
+
+          NEW_TASK_DEF_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://task-def-new.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+          echo "🛠️ New task definition: $NEW_TASK_DEF_ARN"
+
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "$NEW_TASK_DEF_ARN" > /dev/null
+
+          echo "⏳ Waiting for the service to become stable..."
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --cli-read-timeout 900 \
+            --cli-connect-timeout 60
+          echo "✅ Deployed $FULL_IMAGE_URI"
+
+      - name: Deployment status
+        if: always()
+        run: |
+          aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].{TaskDefinition:taskDefinition,Running:runningCount,Desired:desiredCount,Status:status}' \
+            --output table
