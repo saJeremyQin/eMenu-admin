@@ -61,28 +61,6 @@ module "ecr" {
 # Cognito Identity Pool 已移除，因为现在使用纯 User Pool + Lambda 方案
 # module "cognito_identity" 已移除
 
-# =====================================
-# Backend Integration (Remote State)
-# =====================================#
-
-# 读取 eMenu-backend 的 remote state
-data "terraform_remote_state" "backend" {
-  backend = "s3"
-  config = {
-    bucket = var.state_bucket
-    key    = "emenu_backend/${var.environment}/terraform.tfstate" # eMenu-backend 项目的 state 路径
-    region = var.region
-  }
-}
-
-# 从 eMenu-backend 获取配置
-locals {
-  backend_config = {
-    presigned_url_generator_url = data.terraform_remote_state.backend.outputs.presigned_url_generator_url
-    restaurant_assets_bucket    = data.terraform_remote_state.backend.outputs.restaurant_assets_bucket_name
-    dish_images_bucket          = data.terraform_remote_state.backend.outputs.dish_images_bucket_name
-  }
-}
 
 # outputs
 # 暴露 networking 模块的输出作为 core 模块的输出
@@ -134,19 +112,3 @@ output "ecr_repository_name" {
 
 # Cognito Identity Pool 输出已移除，因为不再使用 Identity Pool
 # output "cognito_identity_pool_id" 已移除
-
-# 暴露从 eMenu-backend 获取的配置
-output "backend_presigned_url_generator" {
-  description = "Presigned URL Generator Lambda URL from eMenu-backend"
-  value       = local.backend_config.presigned_url_generator_url
-}
-
-output "backend_s3_bucket_name" {
-  description = "S3 bucket name from eMenu-backend"
-  value       = local.backend_config.restaurant_assets_bucket
-}
-
-output "backend_dish_images_bucket_name" {
-  description = "Dish images S3 bucket name from eMenu-backend"
-  value       = local.backend_config.dish_images_bucket
-}

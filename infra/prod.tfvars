@@ -5,6 +5,8 @@ repo_name          = "emenu-admin"
 ecs_container_port = 80
 state_bucket       = "emenu-tfstate-prod-471112659065"
 vpc_cidr           = "10.0.0.0/16"
+account_id         = "471112659065"
+initial_image_tag  = "76749c1f1c"  # TODO admin prod: must be a tag that exists in the PROD ECR before the first apply
 public_subnets = [
   {
     name              = "public-a"

@@ -47,3 +47,13 @@ variable "state_bucket" {
   description = "This account's Terraform state bucket (emenu-tfstate-<env>-<account-id>). Must match backend-<env>.hcl."
   type        = string
 }
+
+variable "initial_image_tag" {
+  description = "it is only used when the ECS service is first created, afterwards the CI pipeline manages image updates."
+  type        = string
+}
+
+variable "account_id" {
+  description = "AWS account this environment lives in. Terraform refuses to run against any other account (allowed_account_ids)."
+  type        = string
+}
