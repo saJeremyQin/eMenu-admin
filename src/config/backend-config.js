@@ -4,16 +4,12 @@
  */
 
 const backendConfig = {
-  // 从环境变量读取（由 Terraform 注入到 ECS 任务中）
-  presignedUrlGenerator: import.meta.env.VITE_PRESIGNED_URL_GENERATOR || 
-    'https://luullooeikq64igsyvdrxtctxa0wwwjt.lambda-url.ap-southeast-2.on.aws/', // fallback
-  
-  restaurantAssetsBucket: import.meta.env.VITE_S3_BUCKET_NAME || 
-    'emenu-restaurant-assets-dev', // fallback
+  // Set at build time (docker build --build-arg / .env.local).
+  presignedUrlGenerator: import.meta.env.VITE_PRESIGNED_URL_GENERATOR,
+  restaurantAssetsBucket: import.meta.env.VITE_RESTAURANT_ASSETS_BUCKET,
   
   // Dish images bucket (separate from restaurant logos). Injected as VITE_DISH_IMAGES_BUCKET
-  dishImagesBucket: import.meta.env.VITE_DISH_IMAGES_BUCKET ||
-    'emenu-dish-images-dev',
+  dishImagesBucket: import.meta.env.VITE_DISH_IMAGES_BUCKET,
   
   s3Region: 'ap-southeast-2',
   

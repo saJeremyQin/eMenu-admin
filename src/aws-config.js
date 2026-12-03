@@ -4,8 +4,8 @@
 const awsOutputs = {
   Auth: {
     Cognito: {
-      userPoolId: 'ap-southeast-2_Mw4J3zNoQ',
-      userPoolClientId: '4l90vqi7nfam318ci1tml91j3n',
+      userPoolId: import.meta.env.VITE_USER_POOL_ID,
+      userPoolClientId: import.meta.env.VITE_USER_POOL_CLIENT_ID,
       region: 'ap-southeast-2',
       signUpAttributes: ['EMAIL'],
       verificationMechanisms: ['EMAIL'],
@@ -14,10 +14,10 @@ const awsOutputs = {
   },
   API: {
     GraphQL: {
-      endpoint: 'https://h4pqvuqsw5dklkaexrf7ugesam.appsync-api.ap-southeast-2.amazonaws.com/graphql',
+      endpoint: import.meta.env.VITE_GRAPHQL_ENDPOINT,
       region: 'ap-southeast-2',
       defaultAuthMode: 'userPool', // 或 'apiKey' 等
-      apiKey: 'da2-kzjdep4tsven7m6ovs5e746mp4', // API Key for unauthenticated access (e.g., registerWaiter)
+      apiKey: import.meta.env.VITE_APPSYNC_API_KEY, // API Key for unauthenticated access (e.g., registerWaiter)
     },
   },
   // Storage 配置已移除，因为文件上传现在通过 eMenu-backend 的 Lambda 函数处理
