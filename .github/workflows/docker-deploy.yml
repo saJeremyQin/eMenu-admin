@@ -107,7 +107,28 @@ jobs:
       - name: Push image to ECR
         run: docker push "$FULL_IMAGE_URI"
 
+      # Dev is turned off when not in use (terraform destroy -target=module.platform_infra).
+      # Then the image is still built and pushed, and the ECS deploy is skipped.
+      - name: Check the ECS service is running
+        id: service
+        run: |
+          CLUSTER=$(aws ecs describe-clusters --clusters "$ECS_CLUSTER" \
+            --query 'clusters[0].status' --output text)
+          SERVICE=None
+          if [ "$CLUSTER" = "ACTIVE" ]; then
+            SERVICE=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+              --query 'services[0].status' --output text)
+          fi
+
+          if [ "$SERVICE" = "ACTIVE" ]; then
+            echo "up=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "up=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$ENVIRONMENT service is off (cluster: $CLUSTER, service: $SERVICE). Image pushed, deploy skipped."
+          fi
+
       - name: Deploy to ECS
+        if: steps.service.outputs.up == 'true'
         run: |
           echo "🧾 Reading current task definition from the service..."
           CURRENT_TASK_DEF_ARN=$(aws ecs describe-services \
@@ -147,7 +168,7 @@ jobs:
           echo "✅ Deployed $FULL_IMAGE_URI"
 
       - name: Deployment status
-        if: always()
+        if: always() && steps.service.outputs.up == 'true'
         run: |
           aws ecs describe-services \
             --cluster "$ECS_CLUSTER" \
