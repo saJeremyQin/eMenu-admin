@@ -1,5 +1,5 @@
 # Step 1: Use node to build Vite application
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 
 # Set Work directory
 WORKDIR /app
@@ -7,9 +7,17 @@ WORKDIR /app
 # Copy dependencies config file
 COPY package*.json ./
 
-# Install dependencies
-RUN npm install
+# Install dependencies (use npm ci for deterministic installs and allow legacy peer deps in CI)
+# Using --legacy-peer-deps here avoids ERESOLVE failures in the container build.
+RUN npm ci --legacy-peer-deps --silent
 
+ARG VITE_USER_POOL_ID
+ARG VITE_USER_POOL_CLIENT_ID
+ARG VITE_GRAPHQL_ENDPOINT
+ARG VITE_APPSYNC_API_KEY
+ARG VITE_PRESIGNED_URL_GENERATOR
+ARG VITE_RESTAURANT_ASSETS_BUCKET
+ARG VITE_DISH_IMAGES_BUCKET
 # Copy source code
 COPY . .
 
@@ -29,8 +37,7 @@ COPY --from=build /app/dist /usr/share/nginx/html
 # Listen to port 80
 EXPOSE 80
 
-# Start Ngnix
-# CMD ["nginx", "-g", "daemon off;"]
-# 替换你原本的 CMD 行
-CMD ["sh", "-c", "nginx -g 'daemon off;' || tail -f /dev/null"]
+# Start nginx in the foreground. If nginx exits, the container exits too,
+# so ECS sees the failure and starts a new task.
+CMD ["nginx", "-g", "daemon off;"]
 

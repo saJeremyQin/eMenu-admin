@@ -1,7 +1,11 @@
 
 output "alb_dns_name" {
   description = "The dns name of alb, accessible if success"
-  value = aws_alb.this.dns_name
+  value       = aws_alb.this.dns_name
+}
+
+output "alb_zone_id" {
+  value = aws_alb.this.zone_id
 }
 
 output "service_name" {

@@ -20,25 +20,37 @@ variable "vpc_id" {
 }
 
 variable "service_name" {
-  
+
 }
 
 variable "container_image" {
-  
+
 }
 
 variable "container_port" {
-  
+
 }
 
-variable "env" {
-  
+variable "environment" {
+
 }
 
 variable "app_name" {
-  
+
 }
 
 variable "repo_name" {
-  
+
+}
+
+variable "enable_https" {
+  description = "true: port 443 serves the app with certificate_arn, port 80 redirects to it. false: port 80 serves the app."
+  type        = bool
+  default     = false
+}
+
+variable "certificate_arn" {
+  description = "ACM certificate (same region as the ALB) for the 443 listener. Used only when enable_https is true."
+  type        = string
+  default     = null
 }

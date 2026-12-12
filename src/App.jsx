@@ -6,9 +6,26 @@ import '@aws-amplify/ui-react/styles.css'; // Amplify UI 的基础样式
 
 import LayoutLogin from './components/LayoutLogin/LayoutLogin';
 import LayoutStandard from './components/LayoutStandard/LayoutStandard'; // 原 Layout 重命名
+import LayoutPublic from './components/LayoutPublic/LayoutPublic';
+import { useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { fetchUser, selectUserLoading } from './store/userSlice';
+import { fetchRestaurant, selectHasRestaurant, selectRestaurantLoading, selectRestaurantLoaded } from './store/restaurantSlice';
+import LoadingOverlay from './components/LoadingOverlay/LoadingOverlay';
+import { useNavigate } from 'react-router-dom';
 
 import HomePage from './pages/HomePage/HomePage';
-import DishManagerPage from './pages/DishManagerPage/DishManagerPage';
+import WaitersPage from './pages/WaitersPage/WaitersPage';
+// Dish management pages
+import DishTypesPage from './pages/DishTypesPage/DishTypesPage';
+import DishesPage from './pages/DishesPage/DishesPage';
+import CreateRestaurant from './pages/CreateRestaurant/CreateRestaurant';
+import RestaurantInfo from './pages/RestaurantInfo/RestaurantInfo';
+import SubscriptionPlan from './pages/SubscriptionPlan/SubscriptionPlan';
+import WaiterRegister from './pages/WaiterRegister/WaiterRegister';
+import RestaurantGuard from './components/guards/RestaurantGuard';
+import NoRestaurantGuard from './components/guards/NoRestaurantGuard';
+import PermissionGuard from './components/guards/PermissionGuard';
 
 const AuthLayoutManager = () => {
   const { authStatus } = useAuthenticator(context => [context.authStatus]);
@@ -16,32 +33,116 @@ const AuthLayoutManager = () => {
   // 根据认证状态选择渲染的布局
   const isAuthenticated = authStatus === 'authenticated';
 
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const hasRestaurant = useSelector(selectHasRestaurant);
+  const userLoading = useSelector(selectUserLoading);
+  const restaurantLoading = useSelector(selectRestaurantLoading);
+  const restaurantLoaded = useSelector(selectRestaurantLoaded);
+  const [showInitOverlay, setShowInitOverlay] = React.useState(false);
+
+  useEffect(() => {
+    if(!isAuthenticated) return
+    const init = async () => {
+      try {
+        await dispatch(fetchUser()).unwrap();
+      } catch {
+        // ignore
+      }
+      try {
+        await dispatch(fetchRestaurant()).unwrap();
+        // console.log('fetchRestaurant result:', restaurant);
+        // if (typeof window !== 'undefined' && window.__APP_STORE__) {
+        //   console.log('store.restaurant after fetchRestaurant:', window.__APP_STORE__.getState().restaurant);
+        // }
+      } catch {
+        // ignore
+      }
+    };
+    init();
+  }, [dispatch, isAuthenticated]);
+
+  useEffect(() => {
+    // 如果没有餐厅，跳转到创建页面（注意：NoRestaurantGuard 也会控制路由）
+    if (isAuthenticated && hasRestaurant === false) {
+      navigate('/restaurant/create');
+    }
+  }, [isAuthenticated, hasRestaurant, navigate]);
+  // compute if either fetch is in progress or we haven't loaded restaurant yet
+  const initInProgress = userLoading || restaurantLoading || restaurantLoaded === null;
+
+  // Show overlay exactly when init is in progress (no artificial delay)
+  React.useEffect(() => {
+    setShowInitOverlay(!!initInProgress);
+  }, [initInProgress]);
+
+  // compute if either fetch is in progress or we haven't loaded restaurant yet
+
   return (
     <> {/* 使用 React Fragment 包裹，因为这里是子组件的根 */}
-      {isAuthenticated ? (
-        // 已登录用户看到的布局
-        <LayoutStandard>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/dishes" element={<DishManagerPage />} />
-            {/* <Route path="/dish-types" element={<DishTypesPage />} /> */}
-            {/* <Route path="/restaurants" element={<RestaurantsPage />} /> */}
-            {/* <Route path="/settings" element={<SettingsPage />} /> */}
+      {/* Show global loading overlay during initialization. We add a tiny minimum display time
+          so users can notice it even if backend responses are very quick. */}
+      {showInitOverlay && <LoadingOverlay label="Loading..." />}
+      
+      <Routes>
+        {/* Public routes - accessible regardless of auth status */}
+        <Route path="/waiter-register" element={
+          <LayoutPublic>
+            <WaiterRegister />
+          </LayoutPublic>
+        } />
+
+        {isAuthenticated ? (
+          // 已登录用户看到的布局
+          <>
+            <Route path="/" element={<LayoutStandard><HomePage /></LayoutStandard>} />
+            {/** Dish management should require an existing restaurant */}
+            <Route element={<RestaurantGuard />}>
+              <Route path="/dishTypes" element={<LayoutStandard><DishTypesPage /></LayoutStandard>} />
+              <Route path="/dishes" element={<LayoutStandard><DishesPage /></LayoutStandard>} />
+            </Route>
+            
+            {/* Waiters page - only for OWNER */}
+            <Route path="/waiters" element={
+              <LayoutStandard>
+                <PermissionGuard permission="viewWaitersPage">
+                  <WaitersPage />
+                </PermissionGuard>
+              </LayoutStandard>
+            } />
+
+            {/* Restaurant routes */}
+            {/* Only allow create when user has NO restaurant */}
+            <Route element={<NoRestaurantGuard />}> 
+              <Route path="/restaurant/create" element={<LayoutStandard><CreateRestaurant /></LayoutStandard>} />
+            </Route>
+
+            {/* Require existing restaurant for the following */}
+            <Route element={<RestaurantGuard />}> 
+              <Route path="/restaurant/info" element={<LayoutStandard><RestaurantInfo /></LayoutStandard>} />
+              
+              {/* Subscription plan - only for OWNER */}
+              <Route path="/restaurant/subscriptionplan" element={
+                <LayoutStandard>
+                  <PermissionGuard permission="viewSubscriptionPlan">
+                    <SubscriptionPlan />
+                  </PermissionGuard>
+                </LayoutStandard>
+              } />
+            </Route>
+
             {/* 如果用户已登录，再次访问 /auth 应该重定向或显示主页 */}
-            <Route path="/auth" element={<HomePage />} />
-          </Routes>
-        </LayoutStandard>
-      ) : (
-        // 未登录用户看到的布局
-        <LayoutLogin>
-          <Routes>
-            {/* 登录/注册页面通常是 /auth，但也可以是 / 或其他 */}
+            <Route path="/auth" element={<LayoutStandard><HomePage /></LayoutStandard>} />
+          </>
+        ) : (
+          // 未登录用户看到的布局
+          <>
+            {/* 其它未认证可访问的公开页面 */}
             <Route path="/" element={<LayoutLogin />} /> {/* 确保根路径也显示登录布局 */}
             <Route path="/auth" element={<LayoutLogin />} />
-            {/* 其他未认证可访问的公开页面 */}
-          </Routes>
-        </LayoutLogin>
-      )}
+          </>
+        )}
+      </Routes>
     </>
   );
 };

@@ -13,7 +13,7 @@
 # }
 
 variable "container_image" {
-  type = string  
+  type = string
 }
 
 variable "container_port" {
@@ -41,22 +41,30 @@ variable "public_subnet_b_id" {
 }
 
 variable "environment" {
-  
+
 }
 variable "app_name" {
-  
+
 }
 
 variable "repo_name" {
-  
+
+}
+
+variable "enable_https" {
+  type = bool
+}
+
+variable "certificate_arn" {
+  type = string
 }
 
 
 module "ecs" {
-  source          = "./ecs"
-  app_name        = var.app_name
-  repo_name       = var.repo_name
-  service_name    = var.repo_name
+  source       = "./ecs"
+  app_name     = var.app_name
+  repo_name    = var.repo_name
+  service_name = var.repo_name
 
   container_image = var.container_image
   container_port  = var.container_port
@@ -65,10 +73,13 @@ module "ecs" {
   alb_sg_id     = var.alb_sg_id
   fargate_sg_id = var.fargate_sg_id
 
-  public_subnet_a_id =  var.public_subnet_a_id 
-  public_subnet_b_id =  var.public_subnet_b_id
+  public_subnet_a_id = var.public_subnet_a_id
+  public_subnet_b_id = var.public_subnet_b_id
 
-  env = var.environment
+  environment = var.environment
+
+  enable_https    = var.enable_https
+  certificate_arn = var.certificate_arn
 }
 
 output "ecs_cluster_name" {
@@ -77,10 +88,14 @@ output "ecs_cluster_name" {
 
 output "alb_dns_name" {
   description = "The dns name of alb, accessible if success"
-  value = module.ecs.alb_dns_name
+  value       = module.ecs.alb_dns_name
+}
+
+output "alb_zone_id" {
+  value = module.ecs.alb_zone_id
 }
 
 output "ecs_service_name" {
   description = "The service name of ecs"
-  value = module.ecs.service_name
+  value       = module.ecs.service_name
 }

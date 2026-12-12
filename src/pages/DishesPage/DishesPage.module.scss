@@ -1,0 +1,279 @@
+/* Reuse DishTypesPage visual language */
+.container {
+  padding: 24px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+
+  h1 {
+    font-size: 24px;
+    font-weight: 600;
+    margin: 0;
+    color: #333;
+  }
+}
+
+.addButton {
+  padding: 10px 24px;
+  background: #1890ff;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.3s;
+
+  &:hover {
+    background: #40a9ff;
+  }
+
+  &:active {
+    background: #096dd9;
+  }
+}
+
+.filterRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.resetButton {
+  padding: 6px 12px;
+  background: transparent;
+  border: 1px solid #d9d9d9;
+  color: #595959;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  font-size: 14px;
+
+  &:hover {
+    background: #fafafa;
+    border-color: #cfcfcf;
+    color: #333;
+  }
+
+  &:active {
+    background: #f5f5f5;
+  }
+}
+
+.tableContainer {
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+
+  thead {
+    background: #fafafa;
+    border-bottom: 1px solid #e8e8e8;
+  }
+
+  th, td {
+    padding: 12px 8px;
+    border-bottom: 1px solid #eee;
+    text-align: left;
+    font-size: 14px;
+    color: #333;
+  }
+
+  /* Column width hints to balance spacing: image + name closer, status/actions wider */
+  /* Updated column order: 1=Image, 2=Name, 3=Type, 4=Date (updatedAt), 5=Status, 6=Actions */
+  thead th:nth-child(1), tbody td:nth-child(1) { width: 10%; }
+  thead th:nth-child(2), tbody td:nth-child(2) { width: 24%; }
+  thead th:nth-child(3), tbody td:nth-child(3) { width: 18%; }
+  thead th:nth-child(4), tbody td:nth-child(4) { width: 16%; }
+  thead th:nth-child(5), tbody td:nth-child(5) { width: 16%; }
+  thead th:nth-child(6), tbody td:nth-child(6) { width: 16%; }
+}
+
+.titleCell { color: #1890ff; }
+
+.iconBtn { margin-right: 8px; padding:6px 8px; border-radius:4px; border:none; cursor:pointer; }
+
+.pagination { display:flex; justify-content: flex-end; align-items:center; margin-top:12px; gap: 24px;}
+.pageInput { width:48px; margin: 0 8px; }
+.pageBtn { padding:6px 10px; }
+.pageBtnActive { padding:6px 10px; background:#1890ff; color:white; border-radius:4px; }
+
+/* Modal and form reuse */
+.modalOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: fadeIn 0.2s;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal {
+  background: white;
+  border-radius: 8px;
+  width: 90%;
+  max-width: 720px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.form { padding: 24px; }
+
+.formGroup { margin-bottom: 20px; }
+
+.formGroup label { display:block; margin-bottom:8px; font-size:14px; color:#333; font-weight:500; }
+
+.required { color: #ff4d4f; margin-right:4px; }
+
+.coverBox { width:160px; height:160px; border:1px dashed #d9d9d9; display:flex; align-items:center; justify-content:center; }
+
+.formActions { display:flex; justify-content:flex-end; gap:12px; padding-top:16px; border-top:1px solid #f0f0f0; }
+
+.cancelButton, .submitButton {
+  padding: 8px 24px;
+  border-radius: 4px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.3s;
+  border: none;
+}
+
+.cancelButton { background: white; border:1px solid #d9d9d9; color:#595959; }
+.modalClose { position:absolute; right:8px; top:8px; background:transparent; border:none; font-size:18px; }
+
+/* modal header and close button to match DishTypesPage */
+.modalHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 24px;
+  border-bottom: 1px solid #f0f0f0;
+
+  h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+  }
+}
+
+.closeButton {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  font-size: 20px;
+  color: #999;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: all 0.2s;
+
+  &:hover {
+    background: #f5f5f5;
+    color: #333;
+  }
+}
+
+.modalClose { position:absolute; right:8px; top:8px; background:transparent; border:none; font-size:18px; }
+
+/* button styles used in modal for image upload */
+.selectButton, .uploadButton {
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 4px;
+  font-size: 0.925rem;
+  cursor: pointer;
+  transition: all 0.2s;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.selectButton { background: #6c757d; color: white; }
+.uploadButton { background: #28a745; color: white; }
+
+/* pager layout helpers (used by the pagination stub) */
+.pagerLeft { color: #555; font-size: 14px; }
+.pagerRight { display:flex; gap:8px; align-items:center; }
+
+/* Page-specific row & controls (moved from DishTypeRow) */
+.row { /* table row placeholder - keep for possible row-specific rules */ display: table-row; }
+.nameCell { font-weight: 600; }
+.cell { vertical-align: middle; }
+.aliasCell { color: #555; }
+
+/* Price column - right align and fixed width for currency formatting */
+.priceCell {
+  text-align: right;
+  font-weight: 600;
+  color: #222;
+}
+
+/* Status column */
+.statusCell { min-width: 160px; }
+.statusInner { display:flex; align-items:center; gap:6px; }
+.activeTag { background: #f6ffed; color: #389e0d; border: 1px solid #b7eb8f; padding: 4px 8px; border-radius: 4px; font-weight: 500; }
+.disabledTag { background: #fafafa; color: #999; border: 1px solid #f0f0f0; padding: 4px 8px; border-radius: 4px; }
+
+/* Simple switch styling */
+.switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+.switch input { display: none; }
+.slider { position: absolute; inset: 0; background: #d9d9d9; border-radius: 999px; transition: background 0.2s; }
+.slider:before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform 0.2s; }
+.switch input:checked + .slider { background: #22c55e; }
+.switch input:checked + .slider:before { transform: translateX(20px); }
+
+.actions { display:flex; align-items:center; gap:8px; }
+.editButton, .deleteButton { width: 32px; height: 32px; border-radius: 4px; border: none; background: transparent; cursor: pointer; font-size: 14px; }
+.editButton:hover, .deleteButton:hover { background: #f5f5f5; }
+
+/* Form helpers (if not present above) */
+.formRow { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.formLabel { min-width:160px; font-weight:500; }
+.formControl { flex:1; }
+.formControlSmall { width:240px; }
+.imagePreview { width:200px; height:200px; object-fit:cover; border-radius:6px; }
+.hiddenInput { display:none !important; }
+.buttonRow { display:flex; gap:8px; }
+.hintText { color:#888; font-size:13px; }
+.processingText { margin-top:8px; color:#999; }
+.noImage { color: #999; font-size: 13px; }
+.dishImage { width:64px; height:64px; object-fit:cover; border-radius:6px; }
+
+/* Center the image upload column: image preview, buttons and help text */
+.formColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: center; /* center image and buttons horizontally */
+  gap: 12px;
+  text-align: center; /* center hint text */
+}
+
+.formColumn .buttonRow {
+  justify-content: center; /* ensure buttons are centered inside the column */
+}
+
+.formColumn .hintText { text-align: center; }
+

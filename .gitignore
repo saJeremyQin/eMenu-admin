@@ -28,4 +28,17 @@ dist-ssr
 .terraform/
 *.tfstate
 *.tfstate.backup
-.terraform.lock.hcl
+# .terraform.lock.hcl is committed: it pins the exact provider version.
+# Plans and local variable files can contain secret values.
+# dev.tfvars / prod.tfvars are committed on purpose: keep secrets out of them.
+tfplan
+*.tfplan
+plan.txt
+terraform.tfvars
+*.auto.tfvars
+
+# Playwright / test artifacts
+test-results/
+playwright-report/
+.env.e2e
+coverage/

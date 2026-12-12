@@ -16,23 +16,51 @@ variable "app_name" {
 
 variable "repo_name" {
   default = "emenu-admin"
-  type    = string 
+  type    = string
+}
+
+variable "state_bucket" {
+  description = "This account's Terraform state bucket; the backend stack's state is read from it"
+  type        = string
+}
+
+variable "vpc_cidr" {
+  description = "CIDR block for the shared VPC."
+  type        = string
+}
+
+variable "public_subnets" {
+  description = "Public subnet definitions passed down to the networking module."
+  type = list(object({
+    name              = string
+    cidr_block        = string
+    availability_zone = string
+  }))
 }
 
 module "networking" {
-  source     = "./networking"
-  app_name   = var.app_name
-  repo_name  = var.repo_name
-  aws_region = var.region
+  source         = "./networking"
+  app_name       = var.app_name
+  repo_name      = var.repo_name
+  environment    = var.environment
+  vpc_cidr       = var.vpc_cidr
+  public_subnets = var.public_subnets
 }
 
 module "ecr" {
-  source     = "./ecr"
-  app_name   = var.app_name
-  repo_name  = var.repo_name
-  env        = var.environment
-  aws_region = var.region
+  source      = "./ecr"
+  app_name    = var.app_name
+  repo_name   = var.repo_name
+  environment = var.environment
+  aws_region  = var.region
 }
+
+# S3 和 Lambda 资源已迁移到 eMenu-backend 项目
+# module "s3" 已移除
+
+# Cognito Identity Pool 已移除，因为现在使用纯 User Pool + Lambda 方案
+# module "cognito_identity" 已移除
+
 
 # outputs
 # 暴露 networking 模块的输出作为 core 模块的输出
@@ -76,3 +104,11 @@ output "ecr_repository_name" {
   description = "The name of the ECR repository created by the core module."
   value       = module.ecr.repository_name
 }
+
+# S3 输出已移除，因为 S3 资源已迁移到 eMenu-backend
+# output "s3_bucket_name" 已移除
+# output "s3_bucket_arn" 已移除  
+# output "s3_bucket_domain_name" 已移除
+
+# Cognito Identity Pool 输出已移除，因为不再使用 Identity Pool
+# output "cognito_identity_pool_id" 已移除
