@@ -7,7 +7,7 @@ state_bucket       = "emenu-tfstate-prod-471112659065"
 vpc_cidr           = "10.0.0.0/16"
 account_id         = "471112659065"
 domain_name        = "admin.emenu.au"
-initial_image_tag  = "76749c1f1c" # TODO first prod deploy: replace with the tag the pipeline pushes to the prod ECR, before the full apply
+initial_image_tag  = "05912b1cbf" # Image tag used only when the ECS service is first created; after that the CI pipeline deploys new images.
 public_subnets = [
   {
     name              = "public-a"
