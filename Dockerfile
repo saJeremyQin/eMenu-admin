@@ -1,5 +1,5 @@
 # Step 1: Use node to build Vite application
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 
 # Set Work directory
 WORKDIR /app
