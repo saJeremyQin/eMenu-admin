@@ -1,10 +1,12 @@
 name: CI Test and Deploy
 
-# PR to dev/master: tests only. Push to dev: tests, then build and deploy to the dev ECS service.
-# Phase "admin prod" adds master -> prod (environment and names picked from the branch).
+# PR to dev/master: tests only.
+# Push to dev: tests, then build and deploy to the dev ECS service.
+# Push to master: tests, then (after the prod Environment's required reviewer approves) build and deploy to prod.
+# Infrastructure is not in this pipeline: infra/ is applied by hand with Terraform.
 on:
   push:
-    branches: [dev]
+    branches: [dev, master]
     paths: &app_paths
       - "src/**"
       - "public/**"
@@ -25,16 +27,17 @@ permissions:
   contents: read
   id-token: write          # OIDC token for AWS
 
+# master -> prod, anything else -> dev. (env values can't read each other, so the test is repeated.)
 env:
-  ENVIRONMENT: dev
+  ENVIRONMENT: ${{ github.ref_name == 'master' && 'prod' || 'dev' }}
   AWS_REGION: ap-southeast-2
-  ECR_REPOSITORY: emenu/emenu-admin-dev
-  ECS_CLUSTER: emenu-admin-dev-cluster
-  ECS_SERVICE: emenu-admin-dev-service
+  ECR_REPOSITORY: emenu/emenu-admin-${{ github.ref_name == 'master' && 'prod' || 'dev' }}
+  ECS_CLUSTER: emenu-admin-${{ github.ref_name == 'master' && 'prod' || 'dev' }}-cluster
+  ECS_SERVICE: emenu-admin-${{ github.ref_name == 'master' && 'prod' || 'dev' }}-service
 
-# Deploys queue (never two at once on one service). A new push to a PR cancels its older test run.
+# Deploys queue per environment (never two at once on one service). A new push to a PR cancels its older test run.
 concurrency:
-  group: admin-${{ github.event_name == 'pull_request' && github.ref || 'deploy-dev' }}
+  group: admin-${{ github.event_name == 'pull_request' && github.ref || format('deploy-{0}', github.ref_name == 'master' && 'prod' || 'dev') }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -57,9 +60,10 @@ jobs:
 
   deploy:
     needs: test
-    # Push to dev, or a manual run from dev. The dev Environment's branch rule also enforces this.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
-    environment: dev
+    # Push to dev or master, or a manual run from one of them. Each Environment's branch rule also enforces this.
+    # prod has a required reviewer: the job waits for approval before it starts.
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/master')
+    environment: ${{ github.ref_name == 'master' && 'prod' || 'dev' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -75,7 +79,7 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
 
       # Vite bakes VITE_* into the JS at build time, so they are passed as build args
-      # (from the dev Environment variables), not set on the ECS container.
+      # (from the dev or prod Environment variables), not set on the ECS container.
       - name: Build docker image
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -109,6 +113,7 @@ jobs:
 
       # Dev is turned off when not in use (terraform destroy -target=module.platform_infra).
       # Then the image is still built and pushed, and the ECS deploy is skipped.
+      # The same path covers the first prod deploy: the image must be in ECR before Terraform creates the service.
       - name: Check the ECS service is running
         id: service
         run: |

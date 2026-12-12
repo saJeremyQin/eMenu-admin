@@ -37,8 +37,7 @@ COPY --from=build /app/dist /usr/share/nginx/html
 # Listen to port 80
 EXPOSE 80
 
-# Start Ngnix
-# CMD ["nginx", "-g", "daemon off;"]
-# 替换你原本的 CMD 行
-CMD ["sh", "-c", "nginx -g 'daemon off;' || tail -f /dev/null"]
+# Start nginx in the foreground. If nginx exits, the container exits too,
+# so ECS sees the failure and starts a new task.
+CMD ["nginx", "-g", "daemon off;"]
 
