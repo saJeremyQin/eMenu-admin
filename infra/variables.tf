@@ -57,3 +57,9 @@ variable "account_id" {
   description = "AWS account this environment lives in. Terraform refuses to run against any other account (allowed_account_ids)."
   type        = string
 }
+
+variable "domain_name" {
+  description = "Custom domain for the admin app (prod: admin.emenu.au). null = no certificate, HTTP only on the ALB address (dev)."
+  type        = string
+  default     = null
+}

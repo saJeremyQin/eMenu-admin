@@ -28,6 +28,25 @@ module "core_infra" {
   public_subnets = var.public_subnets
 }
 
+# HTTPS for prod (admin.emenu.au). Dev leaves domain_name null: no certificate, plain HTTP on the ALB address.
+# The certificate sits outside module.platform_infra so turning the platform off and on keeps it.
+# The emenu.au zone is in the dev account, so the validation CNAME (output cert_validation_records)
+# is added there by hand; the validation resource waits until ACM sees it.
+resource "aws_acm_certificate" "admin" {
+  count             = var.domain_name == null ? 0 : 1
+  domain_name       = var.domain_name
+  validation_method = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_acm_certificate_validation" "admin" {
+  count           = var.domain_name == null ? 0 : 1
+  certificate_arn = aws_acm_certificate.admin[0].arn
+}
+
 module "platform_infra" {
   source = "./modules/platform"
 
@@ -44,4 +63,9 @@ module "platform_infra" {
 
   public_subnet_a_id = module.core_infra.public_subnet_a_id
   public_subnet_b_id = module.core_infra.public_subnet_b_id
+
+  # enable_https comes from tfvars, so it is known at plan time (count and dynamic blocks need that);
+  # the ARN is only known after the certificate is validated.
+  enable_https    = var.domain_name != null
+  certificate_arn = one(aws_acm_certificate_validation.admin[*].certificate_arn)
 }

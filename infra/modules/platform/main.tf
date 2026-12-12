@@ -51,6 +51,14 @@ variable "repo_name" {
 
 }
 
+variable "enable_https" {
+  type = bool
+}
+
+variable "certificate_arn" {
+  type = string
+}
+
 
 module "ecs" {
   source       = "./ecs"
@@ -69,6 +77,9 @@ module "ecs" {
   public_subnet_b_id = var.public_subnet_b_id
 
   environment = var.environment
+
+  enable_https    = var.enable_https
+  certificate_arn = var.certificate_arn
 }
 
 output "ecs_cluster_name" {
@@ -78,6 +89,10 @@ output "ecs_cluster_name" {
 output "alb_dns_name" {
   description = "The dns name of alb, accessible if success"
   value       = module.ecs.alb_dns_name
+}
+
+output "alb_zone_id" {
+  value = module.ecs.alb_zone_id
 }
 
 output "ecs_service_name" {

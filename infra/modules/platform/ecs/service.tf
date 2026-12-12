@@ -19,7 +19,7 @@ resource "aws_ecs_service" "this" {
     container_port   = 80
   }
 
-  depends_on = [aws_alb_listener.this]
+  depends_on = [aws_alb_listener.this, aws_alb_listener.https]
 
   # The CI pipeline deploys new images by registering task definition revisions.
   # Terraform creates the service and its first task definition, then leaves that to CI.

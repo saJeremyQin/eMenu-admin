@@ -56,6 +56,27 @@ output "alb_dns_name" {
   value       = module.platform_infra.alb_dns_name
 }
 
+output "alb_zone_id" {
+  description = "Hosted zone ID of the ALB, for the admin.emenu.au alias A record."
+  value       = module.platform_infra.alb_zone_id
+}
+
+output "cert_validation_records" {
+  description = "CNAME records to add in the emenu.au zone (dev account) so ACM can validate the certificate. Empty in dev."
+  value = [
+    for o in flatten(aws_acm_certificate.admin[*].domain_validation_options) : {
+      name  = o.resource_record_name
+      type  = o.resource_record_type
+      value = o.resource_record_value
+    }
+  ]
+}
+
+output "admin_url" {
+  description = "Where the admin app is served."
+  value       = var.domain_name == null ? "http://${module.platform_infra.alb_dns_name}" : "https://${var.domain_name}"
+}
+
 # ECR Registry URL parameter for container deployment
 resource "aws_ssm_parameter" "ssm_ecr_registry_url" {
   description = "ECR Registry URL for ${var.environment} environment"
