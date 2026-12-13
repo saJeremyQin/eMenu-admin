@@ -1,152 +1,185 @@
-import React, { useState, useRef } from 'react';
-import { getCurrentUser, fetchAuthSession } from 'aws-amplify/auth';
+import React, { useState, useRef, useEffect } from 'react';
+import { fetchAuthSession } from 'aws-amplify/auth';
 import backendConfig from '../../config/backend-config';
 import styles from './ImageUploader.module.scss';
 
+// After the PUT, the image processor writes the resized JPEG; poll for it every 2s, up to ~20s.
+const POLL_INTERVAL_MS = 2000;
+const POLL_ATTEMPTS = 10;
+
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+// Formats the backend processes. WebP is converted to JPEG here first (the image processor can't read it).
+const ACCEPTED_TYPES = 'image/jpeg,image/png,image/gif,image/webp';
+
 /**
- * Built-in upload function: presign -> PUT to S3 -> poll for processed image -> return public URL
- * @param {File} file - The file to upload
- * @param {Function} onProgress - Progress callback (currently unused, kept for API compatibility)
- * @param {string} imageType - 'dish-image' or 'restaurant-logo' (determines which S3 bucket)
- * @returns {Promise<string>} - Public URL of the processed image
+ * The backend's image processor can't read WebP, so convert WebP to JPEG in the browser.
+ * Transparent areas become white (JPEG has no transparency). Other files pass through unchanged.
  */
-async function builtInUploadFn(file, onProgress, imageType) {
-  try {
-    const now = () => new Date().toISOString();
-    console.log(`[ImageUploader.builtInUploadFn] starting upload for file=${file.name}, imageType=${imageType} at ${now()}`);
-    
-    const currentUser = await getCurrentUser();
-    const session = await fetchAuthSession({ forceRefresh: false });
-    const token = session.tokens?.idToken?.toString();
-    if (!token) throw new Error('Unable to get authentication token');
+async function toUploadableFile(file) {
+  if (file.type !== 'image/webp') return file;
 
-    const lambdaUrl = backendConfig.presignedUrlGenerator;
-    const presignPayload = { authToken: token, fileName: file.name, contentType: file.type, imageType };
-    console.log('[ImageUploader.builtInUploadFn] presign request payload:', presignPayload, 'at', now());
-    
-    const presignResp = await fetch(lambdaUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(presignPayload)
-    });
-    console.log('[ImageUploader.builtInUploadFn] presign response status:', presignResp.status, 'at', now());
-    
-    if (!presignResp.ok) {
-      const err = await presignResp.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to get presigned URL');
-    }
-    
-    const responseData = await presignResp.json();
-    const { presignedUrl, s3Key, expectedProcessedKey, s3Bucket } = responseData;
-    console.log('[ImageUploader.builtInUploadFn] presign response body:', { presignedUrl, s3Key, expectedProcessedKey, s3Bucket }, 'at', now());
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close?.();
 
-    const uploadResponse = await fetch(presignedUrl, { 
-      method: 'PUT', 
-      headers: { 'Content-Type': file.type }, 
-      body: file 
-    });
-    console.log('[ImageUploader.builtInUploadFn] upload completed with status:', uploadResponse.status, 'for s3Key:', s3Key, 'at', now());
-    
-    if (!uploadResponse.ok) throw new Error('Failed to upload file to S3');
-
-    // Poll for processed file: 3 total attempts at 2s interval
-    const maxAttempts = 3;
-    let attempts = 0;
-    
-    // Use bucket returned by presign generator, with fallback based on imageType
-    const fallbackBucket = imageType === 'restaurant-logo' 
-      ? backendConfig.restaurantAssetsBucket 
-      : backendConfig.dishImagesBucket;
-    const bucketForPublic = s3Bucket || fallbackBucket;
-    const publicUrl = `https://${bucketForPublic}.s3.${backendConfig.s3Region}.amazonaws.com/${expectedProcessedKey}`;
-    
-    // Wait before first check
-    await new Promise((res) => setTimeout(res, 2000));
-    console.log('[ImageUploader.builtInUploadFn] begin polling for processed object at', publicUrl, 'at', now());
-    
-    while (attempts < maxAttempts) {
-      try {
-        const attemptNum = attempts + 1;
-        const head = await fetch(publicUrl, { method: 'HEAD' });
-        console.log(`[ImageUploader.builtInUploadFn] HEAD attempt ${attemptNum} status=${head.status} at ${now()}`);
-        
-        if (head.ok) {
-          console.log('[ImageUploader.builtInUploadFn] processed object available at', publicUrl, 'at', now());
-          return publicUrl;
-        }
-      } catch (e) {
-        console.log('[ImageUploader.builtInUploadFn] HEAD attempt error:', e, 'at', now());
-      }
-      attempts += 1;
-      await new Promise((res) => setTimeout(res, 2000));
-    }
-    
-    console.log('[ImageUploader.builtInUploadFn] image processing timeout after attempts=', attempts, 'at', now());
-    throw new Error('Image processing timeout');
-  } catch (err) {
-    console.error('[ImageUploader.builtInUploadFn] error:', err);
-    throw err;
-  }
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('Could not convert the WebP image'))),
+      'image/jpeg',
+      0.92
+    );
+  });
+  return new File([blob], file.name.replace(/\.webp$/i, '') + '.jpg', { type: 'image/jpeg' });
 }
 
 /**
- * ImageUploader component with built-in S3 upload support
+ * Built-in upload: presign -> PUT to S3 -> poll for the processed image -> return its public URL.
+ * Logs nothing on success: the presign request carries the user's ID token.
+ * @param {File} file - The file to upload
+ * @param {string} imageType - 'dish-image' or 'restaurant-logo' (determines which S3 bucket)
+ * @returns {Promise<string>} - Public URL of the processed image
+ */
+async function builtInUploadFn(originalFile, imageType) {
+  const file = await toUploadableFile(originalFile);
+
+  const session = await fetchAuthSession({ forceRefresh: false });
+  const token = session.tokens?.idToken?.toString();
+  if (!token) throw new Error('You are signed out. Please sign in again.');
+
+  const presignResp = await fetch(backendConfig.presignedUrlGenerator, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ authToken: token, fileName: file.name, contentType: file.type, imageType })
+  });
+  if (!presignResp.ok) {
+    const err = await presignResp.json().catch(() => ({}));
+    throw new Error(err.message || err.error || 'Could not start the upload');
+  }
+  const { presignedUrl, expectedProcessedKey, s3Bucket } = await presignResp.json();
+
+  const uploadResp = await fetch(presignedUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': file.type },
+    body: file
+  });
+  if (!uploadResp.ok) throw new Error('Upload to storage failed');
+
+  const fallbackBucket = imageType === 'restaurant-logo'
+    ? backendConfig.restaurantAssetsBucket
+    : backendConfig.dishImagesBucket;
+  const publicUrl = `https://${s3Bucket || fallbackBucket}.s3.${backendConfig.s3Region}.amazonaws.com/${expectedProcessedKey}`;
+
+  // S3 answers 403 (not 404) until the processed object exists, so keep polling on any non-OK status.
+  for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
+    await sleep(POLL_INTERVAL_MS);
+    try {
+      const head = await fetch(publicUrl, { method: 'HEAD' });
+      if (head.ok) return publicUrl;
+    } catch {
+      // network blip: try again on the next attempt
+    }
+  }
+  throw new Error('The image is taking too long to process. Please try again.');
+}
+
+/**
+ * Image picker that uploads as soon as a file is chosen.
  * @param {Object} props
  * @param {string|null} props.imageUrl - Current image URL to display
- * @param {Function} props.onUpload - Callback when upload completes (receives public URL)
- * @param {string} props.accept - File input accept attribute (default: 'image/*')
+ * @param {Function} props.onUpload - Called with the public URL when an upload completes
+ * @param {Function} props.onUploadingChange - Called with true when an upload starts and false when it ends;
+ *   use it to disable the form's submit button meanwhile
+ * @param {string} props.accept - File input accept attribute (default: JPEG, PNG, GIF, WebP)
  * @param {number} props.maxSizeMB - Max file size in MB (default: 5)
  * @param {string} props.imageType - 'dish-image' or 'restaurant-logo' (determines S3 bucket)
- * @param {Function} props.uploadFn - Optional custom upload function (overrides built-in logic)
+ * @param {Function} props.uploadFn - Optional custom upload function (file) => Promise<url>
  * @param {number} props.previewSize - Preview box size in pixels (default: 200)
- * @param {boolean} props.showButtons - Show upload button (default: true)
  * @param {string} props.className - Additional CSS class
  */
 export default function ImageUploader({
   imageUrl = null,
   onUpload,
-  accept = 'image/*',
+  onUploadingChange,
+  accept = ACCEPTED_TYPES,
   maxSizeMB = 5,
   imageType = 'dish-image', // 'dish-image' | 'restaurant-logo'
   uploadFn = null, // optional override
   previewSize = 200,
-  showButtons = true,
   className = ''
 }) {
-  const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(imageUrl);
-  const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState(null);
+  const [failedFile, setFailedFile] = useState(null); // kept for "Try again"
   const inputRef = useRef();
+  const savedUrlRef = useRef(imageUrl); // last image that is really uploaded: shown again if an upload fails
+  const mountedRef = useRef(true);
+  const onUploadingChangeRef = useRef(onUploadingChange);
+  onUploadingChangeRef.current = onUploadingChange;
 
-  function handleSelect(e) {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    if (f.size > maxSizeMB * 1024 * 1024) {
-      setError(`Max file size ${maxSizeMB}MB`);
-      return;
-    }
-    setError(null);
-    setFile(f);
-    setPreview(URL.createObjectURL(f));
-  }
+  // Follow the parent's image (e.g. a different dish opened) unless an upload is in progress.
+  useEffect(() => {
+    if (uploading) return;
+    savedUrlRef.current = imageUrl;
+    setPreview(imageUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageUrl]);
 
-  async function handleUpload() {
-    if (!file) return;
-    setLoading(true);
+  // If the form closes mid-upload, tell the parent the upload is over, and ignore its result.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      onUploadingChangeRef.current?.(false);
+    };
+  }, []);
+
+  async function startUpload(file) {
+    const localUrl = URL.createObjectURL(file);
+    setPreview(localUrl);
     setError(null);
+    setFailedFile(null);
+    setUploading(true);
+    onUploadingChangeRef.current?.(true);
+
     try {
-      // Use custom uploadFn if provided, otherwise use built-in logic
-      const finalUploadFn = uploadFn || ((f, onProg) => builtInUploadFn(f, onProg, imageType));
-      const url = await finalUploadFn(file, (p) => {});
+      const url = await (uploadFn ? uploadFn(file) : builtInUploadFn(file, imageType));
+      if (!mountedRef.current) return;
+      savedUrlRef.current = url;
       setPreview(url);
-      setFile(null);
       onUpload && onUpload(url);
     } catch (err) {
-      setError(err.message || 'Upload failed');
+      console.error('Image upload failed:', err?.message || err);
+      if (!mountedRef.current) return;
+      setPreview(savedUrlRef.current); // don't leave the unsaved local file on screen
+      setError(err?.message || 'Upload failed');
+      setFailedFile(file);
     } finally {
-      setLoading(false);
+      URL.revokeObjectURL(localUrl);
+      if (mountedRef.current) {
+        setUploading(false);
+        onUploadingChangeRef.current?.(false);
+      }
     }
+  }
+
+  function handleSelect(e) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // so choosing the same file again still fires onChange
+    if (!file) return;
+    if (file.size > maxSizeMB * 1024 * 1024) {
+      setError(`The image is larger than ${maxSizeMB}MB`);
+      setFailedFile(null);
+      return;
+    }
+    startUpload(file);
   }
 
   return (
@@ -155,9 +188,9 @@ export default function ImageUploader({
         {preview ? (
           <>
             <img src={preview} alt="preview" className={styles.preview} />
-            {loading && (
+            {uploading && (
               <div className={styles.processingOverlay}>
-                <div className={styles.processingText}>Processing...</div>
+                <div className={styles.processingText}>Uploading...</div>
               </div>
             )}
           </>
@@ -175,24 +208,24 @@ export default function ImageUploader({
       />
 
       <div className={styles.buttonRow}>
-        <button type="button" className={styles.selectButton} onClick={() => inputRef.current.click()}>
-          Select Image
+        <button
+          type="button"
+          className={styles.selectButton}
+          onClick={() => inputRef.current.click()}
+          disabled={uploading}
+        >
+          {preview && !uploading ? 'Change Image' : 'Select Image'}
         </button>
 
-        {showButtons && (
-          <button
-            type="button"
-            className={styles.uploadButton}
-            onClick={handleUpload}
-            disabled={!file || loading}
-          >
-            {loading ? 'Uploading...' : 'Upload'}
+        {failedFile && !uploading && (
+          <button type="button" className={styles.retryButton} onClick={() => startUpload(failedFile)}>
+            Try again
           </button>
         )}
       </div>
 
       <div className={styles.hintText}>
-        Supported: JPG/PNG. Max {maxSizeMB}MB. Images processed in background.
+        JPG, PNG, WebP or GIF. Max {maxSizeMB}MB. Uploads as soon as you choose it.
       </div>
 
       {error && <div className={styles.errorText}>{error}</div>}

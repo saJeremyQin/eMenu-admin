@@ -7,7 +7,6 @@ import {
   createDish,
   updateDish,
   deleteDish,
-  toggleDishStatus,
   updateDishLocal,
   selectAllDishes,
   selectDishesLoading,
@@ -28,6 +27,8 @@ const DishesPage = () => {
   const [saving, setSaving] = useState(false);
   // image upload state: only keep the final uploaded image URL used when creating new dishes
   const [dishUploadedImageUrl, setDishUploadedImageUrl] = useState(null);
+  // true while ImageUploader is uploading: Save waits for it
+  const [imageUploading, setImageUploading] = useState(false);
 
   useEffect(() => {
     dispatch(fetchDishes());
@@ -49,6 +50,7 @@ const DishesPage = () => {
       setForm({ name: '', dishTypeId: '', price: '', description: '' });
       setDishUploadedImageUrl(null);
     }
+    setImageUploading(false);
     setIsModalOpen(true);
   };
 
@@ -64,23 +66,30 @@ const DishesPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (imageUploading) return; // the button is disabled too; this guards Enter in a text field
     // client-side validation: ensure a dish type is selected and exists in known options
     if (!form.dishTypeId) {
-      alert('请选择菜品分类');
+      alert('Please choose a dish type.');
       return;
     }
     const matchedType = dishTypeOptions.find((opt) => opt.value === form.dishTypeId);
     if (!matchedType) {
       // The selected dishTypeId isn't in the current options. Avoid sending a request that will fail server-side.
-      alert('所选菜品分类不存在或不属于当前餐厅，请重新选择');
+      alert('The selected dish type no longer exists. Please choose another one.');
+      return;
+    }
+    // The image is required (the label shows *): the uploader sets dishUploadedImageUrl once the upload finishes.
+    const imageUrl = dishUploadedImageUrl || editingDish?.imageUrl || null;
+    if (!imageUrl) {
+      alert('Please add a dish image.');
       return;
     }
     setSaving(true);
     try {
       if (editingDish) {
-        await dispatch(updateDish({ id: editingDish.id, dishData: { name: form.name, dishTypeId: form.dishTypeId, price: Number(form.price), description: form.description, imageUrl: dishUploadedImageUrl || editingDish.imageUrl || null } })).unwrap();
+        await dispatch(updateDish({ id: editingDish.id, dishData: { name: form.name, dishTypeId: form.dishTypeId, price: Number(form.price), description: form.description, imageUrl } })).unwrap();
       } else {
-        await dispatch(createDish({ name: form.name, dishTypeId: form.dishTypeId, price: Number(form.price), description: form.description, imageUrl: dishUploadedImageUrl || null })).unwrap();
+        await dispatch(createDish({ name: form.name, dishTypeId: form.dishTypeId, price: Number(form.price), description: form.description, imageUrl })).unwrap();
       }
       closeModal();
     } catch (err) {
@@ -97,22 +106,8 @@ const DishesPage = () => {
     try {
       await dispatch(deleteDish(id)).unwrap();
     } catch (err) {
-      // eslint-disable-next-line no-console
       console.error('Delete dish error', err);
       alert('Delete failed');
-    }
-  };
-
-  const handleToggle = async (dish) => {
-    // optimistic local update
-    dispatch(updateDishLocal({ id: dish.id, isActive: !dish.isActive }));
-    try {
-      await dispatch(toggleDishStatus({ id: dish.id, isActive: !dish.isActive })).unwrap();
-    } catch (err) {
-      // rollback
-      dispatch(updateDishLocal({ id: dish.id, isActive: dish.isActive }));
-      console.error('Toggle dish status failed', err);
-      alert('Toggle failed');
     }
   };
 
@@ -162,10 +157,9 @@ const DishesPage = () => {
               ) : filteredRows.length === 0 ? (
                 <tr><td colSpan="7">No dishes found.</td></tr>
               ) : (
-                filteredRows.map((dish, i) => (
+                filteredRows.map((dish) => (
                   <DishRow
                     key={dish.id}
-                    index={i}
                     dish={dish}
                     onEdit={(d) => openModal(d)}
                     onDelete={(d) => handleDelete(d.id)}
@@ -236,6 +230,7 @@ const DishesPage = () => {
                         setEditingDish(prev => prev ? ({...prev, imageUrl: url}) : prev);
                         setDishUploadedImageUrl(url);
                       }}
+                      onUploadingChange={setImageUploading}
                       previewSize={160}
                     />
                   </div>
@@ -249,8 +244,10 @@ const DishesPage = () => {
                 </div>
 
                 <div className={styles.formActions}>
-                  <button type="submit" className={styles.submitButton} disabled={saving}>
-                    {saving ? (editingDish ? 'Updating...' : 'Creating...') : (editingDish ? 'Update' : 'Create')}
+                  <button type="submit" className={styles.submitButton} disabled={saving || imageUploading}>
+                    {imageUploading
+                      ? 'Uploading image...'
+                      : saving ? (editingDish ? 'Updating...' : 'Creating...') : (editingDish ? 'Update' : 'Create')}
                   </button>
                   <button type="button" className={styles.cancelButton} onClick={closeModal}>Cancel</button>
                 </div>

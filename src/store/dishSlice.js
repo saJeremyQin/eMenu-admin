@@ -96,14 +96,11 @@ export const createDish = createAsyncThunk(
       // Build an input object that matches the server-side `DishInput` exactly.
       // We standardize on `imageUrl` for dishes; keep fallback for legacy `image`.
       const inputPayload = buildDishInput(dishData);
-      console.log('inputPayload is', inputPayload);
-      
 
       const resp = await getApiClient().graphql({ query: mutation, variables: { input: inputPayload } });
       if (resp?.errors && resp.errors.length) {
         // Log full GraphQL response for debugging in dev so callers can inspect exact error objects
         // (This helps diagnose AppSync resolver errors such as auth, missing restaurant, or invalid DishType)
-        // eslint-disable-next-line no-console
         console.error('createDish GraphQL response with errors:', resp);
         const msg = resp.errors[0]?.message || 'GraphQL error';
         return thunkAPI.rejectWithValue(msg);
@@ -126,6 +123,7 @@ export const updateDish = createAsyncThunk(
             name
             description
             price
+            imageUrl
             isActive
             dishType {
               id
