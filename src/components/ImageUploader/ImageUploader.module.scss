@@ -57,13 +57,17 @@
     border-radius:6px; 
     cursor:pointer; 
 }
-.uploadButton { 
-    padding:8px 12px; 
-    background:#28a745; 
-    color:#fff; 
-    border:none; 
-    border-radius:6px; 
-    cursor:pointer; 
+.selectButton:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+.retryButton {
+    padding:8px 12px;
+    background:#28a745;
+    color:#fff;
+    border:none;
+    border-radius:6px;
+    cursor:pointer;
 }
 .hintText { 
     color:#888; 
