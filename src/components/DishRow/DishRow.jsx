@@ -6,7 +6,7 @@ import { hasPermission } from '../../lib/permissions';
 import styles from './DishRow.module.scss';
 import { selectUser } from '../../store/userSlice';
 
-export default function DishRow({ index, dish, onEdit, onDelete, onOptimistic, onRequest, onSuccess, onRollback, isToggling }) {
+export default function DishRow({ dish, onEdit, onDelete, onOptimistic, onRequest, onSuccess, onRollback, isToggling }) {
   const dispatch = useDispatch();
   const toggleTimerRef = useRef(null);
   const [inFlight, setInFlight] = useState(false);
@@ -64,7 +64,7 @@ export default function DishRow({ index, dish, onEdit, onDelete, onOptimistic, o
         {(() => {
           let src = dish.imageUrl || '';
           if (src && !src.startsWith('http')) {
-            try { src = backendConfig.getS3PublicUrl(src); } catch (e) { /* fallback */ }
+            try { src = backendConfig.getS3PublicUrl(src); } catch { /* fallback: show the stored value */ }
           }
           return src ? <img src={src} alt={dish.name} className={styles.dishImage} /> : <div className={styles.noImage}>No image</div>;
         })()}
@@ -94,8 +94,8 @@ export default function DishRow({ index, dish, onEdit, onDelete, onOptimistic, o
         <div className={styles.actions}>
           {canEdit ? (
             <>
-              <button className={styles.editButton} onClick={() => onEdit?.(dish)} title="Edit">✏️</button>
-              <button className={styles.deleteButton} onClick={() => onDelete?.(dish)} title="Delete">🗑️</button>
+              <button type="button" className={styles.editButton} onClick={() => onEdit?.(dish)} aria-label={`Edit ${dish.name}`}>Edit</button>
+              <button type="button" className={styles.deleteButton} onClick={() => onDelete?.(dish)} aria-label={`Delete ${dish.name}`}>Delete</button>
             </>
           ) : (
             <span className={styles.naText}>N/A</span>
