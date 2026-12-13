@@ -17,6 +17,8 @@ const CreateRestaurant = () => {
     phone: ''
   });
   const [uploadedImageUrl, setUploadedImageUrl] = useState(null);
+  // true while the logo is uploading: Create waits for it (the logo itself is optional)
+  const [logoUploading, setLogoUploading] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -30,6 +32,7 @@ const CreateRestaurant = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (logoUploading) return; // the button is disabled too; this guards Enter in a text field
     
     if (!formData.name || !formData.address || !formData.phone) {
       alert('Please fill in all required fields');
@@ -154,7 +157,7 @@ const CreateRestaurant = () => {
             imageUrl={uploadedImageUrl}
             imageType="restaurant-logo"
             onUpload={(url) => setUploadedImageUrl(url)}
-            accept="image/*"
+            onUploadingChange={setLogoUploading}
             maxSizeMB={5}
             previewSize={300}
           />
@@ -167,8 +170,8 @@ const CreateRestaurant = () => {
         </div>
 
         <div className={styles.submitSection}>
-          <button type="submit" className={styles.submitButton}>
-            Create Restaurant
+          <button type="submit" className={styles.submitButton} disabled={logoUploading}>
+            {logoUploading ? 'Uploading logo...' : 'Create Restaurant'}
           </button>
           <button 
             type="button" 

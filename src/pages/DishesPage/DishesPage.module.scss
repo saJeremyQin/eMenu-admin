@@ -159,6 +159,7 @@
 }
 
 .cancelButton { background: white; border:1px solid #d9d9d9; color:#595959; }
+.submitButton:disabled { opacity: 0.6; cursor: not-allowed; }
 .modalClose { position:absolute; right:8px; top:8px; background:transparent; border:none; font-size:18px; }
 
 /* modal header and close button to match DishTypesPage */

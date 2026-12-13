@@ -166,8 +166,13 @@
   background: #007bff;
   color: white;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: #0056b3;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 }
 
