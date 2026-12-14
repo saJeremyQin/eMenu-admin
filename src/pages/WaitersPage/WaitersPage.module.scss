@@ -23,9 +23,44 @@
 	color: #1976d2;
 	font-weight: bold;
 }
-.statusDeleted {
-	color: #b71c1c;
+.statusExpired {
+	color: #b26a00;
 	font-weight: bold;
+}
+.actions {
+	display: flex;
+	gap: 0.5rem;
+}
+.resendButton, .deleteButton {
+	padding: 4px 12px;
+	border-radius: 4px;
+	background: #fff;
+	cursor: pointer;
+	font-size: 13px;
+}
+.resendButton {
+	border: 1px solid #d9d9d9;
+	color: #1976d2;
+}
+.deleteButton {
+	border: 1px solid #ffccc7;
+	color: #d32f2f;
+}
+.resendButton:hover:not(:disabled) { background: #f0f7ff; border-color: #1976d2; }
+.deleteButton:hover:not(:disabled) { background: #fff1f0; border-color: #d32f2f; }
+.resendButton:disabled, .deleteButton:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.hint {
+	color: #888;
+	font-size: 0.875rem;
+	margin: 0 0 0.5rem;
+}
+.errorMsg {
+	color: #d32f2f;
+	font-size: 1rem;
+	margin-top: 0.5rem;
 }
 .inviteSection {
 	display: flex;
