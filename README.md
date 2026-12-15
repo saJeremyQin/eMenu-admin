@@ -2,7 +2,7 @@
 
 The web console for **eMenu**, a table-ordering system for restaurants. Restaurant owners use it to set up their restaurant, manage the menu with photos, and invite their waiters. Waiters then take orders at the table in the [mobile app](https://github.com/saJeremyQin/eMenuApp).
 
-It's a React single-page app that talks to the [eMenu backend](https://github.com/saJeremyQin/eMenu-backend) (AWS AppSync GraphQL, Cognito, S3). In production it's served from `admin.emenu.au` by nginx on Amazon ECS Fargate, behind an Application Load Balancer with HTTPS.
+It's a React single-page app that talks to the [eMenu backend](https://github.com/saJeremyQin/eMenu-backend) (AWS AppSync GraphQL, Cognito, S3). In production it's served from `admin.emenu.au` as static files: a private S3 bucket behind Amazon CloudFront, with HTTPS.
 
 ## Features
 
@@ -23,17 +23,17 @@ It's a React single-page app that talks to the [eMenu backend](https://github.co
 | Auth and API | AWS Amplify v6 (Cognito sign-in, GraphQL client for AppSync) |
 | Build | Vite 7 |
 | Tests | Vitest and Testing Library (unit and integration), Playwright (end-to-end) |
-| Container | Multi-stage Docker build: Node.js 24 builds, nginx serves the static files |
-| Hosting | Amazon ECS Fargate behind an Application Load Balancer; HTTPS with an ACM certificate |
+| Hosting | Private S3 bucket behind CloudFront (Origin Access Control); HTTPS with an ACM certificate |
 | Infrastructure as code | Terraform (AWS provider 6.x), remote state in S3 |
 | CI/CD | GitHub Actions with OIDC (no stored AWS keys) |
 
 ## Architecture
 
 ```
- Browser ──HTTPS──▶ Application Load Balancer ──HTTP──▶ ECS Fargate task
-                     ├─ :443 TLS (ACM certificate)        nginx serving the Vite build
-                     └─ :80  301 redirect to HTTPS        (SPA fallback to index.html)
+ Browser ──HTTPS──▶ CloudFront (admin.emenu.au) ──signed request──▶ private S3 bucket
+                     ├─ TLS (ACM certificate, us-east-1)              index.html, assets/*
+                     ├─ viewer-request function: app routes → /index.html
+                     └─ HTTP → HTTPS redirect, security headers
 
  The app in the browser then calls:
    • Cognito            sign-in, tokens
@@ -41,9 +41,10 @@ It's a React single-page app that talks to the [eMenu backend](https://github.co
    • Presigned-URL Lambda + S3   image uploads
 ```
 
-- **Settings are baked in at build time:** Vite inlines the `VITE_*` values into the JavaScript. CI passes each environment's values to `docker build` as build arguments, so one Dockerfile builds both dev and prod images.
-- **TLS ends at the load balancer:** the ALB holds the certificate and forwards plain HTTP to the container inside the VPC. The container's security group only accepts traffic from the ALB.
-- **A crashed container is replaced:** nginx runs in the foreground, so if it stops, the task stops and ECS starts a new one.
+- **Settings are baked in at build time:** Vite inlines the `VITE_*` values into the JavaScript. CI builds with the prod Environment's values, so the same code builds for any backend.
+- **App routes:** React Router handles paths like `/dishes` or `/waiter-register?token=…` in the browser, but S3 only holds `index.html` and the files under `assets/`. A CloudFront Function sends every path without a file extension to `index.html`; real files are served as they are, so a missing script stays an error instead of becoming an HTML page.
+- **The bucket is never public:** all four Block Public Access settings are on, and the bucket policy only lets this CloudFront distribution read it.
+- **Nothing to run or scale:** no servers or containers, so the site is always on and costs about a dollar a month at this size.
 
 ## Project structure
 
@@ -55,11 +56,7 @@ src/
   lib/permissions.js  What each role may see and do
   config/           Backend endpoints and bucket names, read from VITE_* variables
   tests/            Integration tests, Playwright end-to-end tests and test setup
-infra/
-  modules/core/     VPC, public subnets, security groups, ECR repository
-  modules/platform/ ECS cluster, service and task definition; ALB, listeners and target group
-Dockerfile          Node.js build stage + nginx runtime stage
-nginx.conf          Static file serving with an SPA fallback
+infra/              Terraform: S3 bucket, CloudFront and its function, ACM certificate
 ```
 
 ## Local development
@@ -84,37 +81,43 @@ npm run build            # production build to dist/
 
 ## Infrastructure
 
-[`infra/`](infra/) has two Terraform modules, applied by hand per environment. The infrastructure rarely changes, so only the application is deployed from CI.
+[`infra/`](infra/) is one small Terraform stack for prod, applied by hand. It rarely changes, so only the application is deployed from CI. There is no dev site: in development the app runs on `localhost` against the dev backend.
 
-| Module | Resources |
+| File | Resources |
 |---|---|
-| `core` | VPC with 2 public subnets, security groups for the ALB and the tasks, ECR repository |
-| `platform` | ALB, target group, listeners (HTTPS with a redirect from HTTP when a domain is set), ECS cluster, service and task definition, CloudWatch logs |
-
-The ACM certificate is in the root module, outside `platform`, so the costly part (ALB and Fargate) can be destroyed between releases and recreated without losing the certificate:
+| `s3.tf` | Private bucket with Block Public Access and a policy that only lets the distribution read it |
+| `cloudfront.tf` | Distribution with Origin Access Control, managed caching and security headers policies, HTTPS only |
+| `cf-function.js` | CloudFront Function that sends app routes to `index.html` |
+| `acm.tf` | Certificate for `admin.emenu.au` in us-east-1 (the only region CloudFront takes certificates from) |
 
 ```bash
 cd infra
-terraform init -backend-config=backend-prod.hcl
-terraform apply -var-file=prod.tfvars                              # everything
-terraform destroy -target=module.platform_infra -var-file=prod.tfvars   # turn the service off
+AWS_PROFILE=emenu-prod terraform init -backend-config=backend-prod.hcl
+AWS_PROFILE=emenu-prod terraform apply -var-file=prod.tfvars
 ```
 
-`allowed_account_ids` stops Terraform from running against the wrong AWS account. In dev, `domain_name` is unset, so there's no certificate and the ALB serves plain HTTP.
+- `allowed_account_ids` stops Terraform from running against the wrong AWS account.
+- The `emenu.au` DNS zone is in another AWS account, so two records are added there by hand: the certificate's validation CNAME (output `cert_validation_records`; keep it, it also renews the certificate) and the `admin.emenu.au` alias A/AAAA records pointing at `cloudfront_domain_name`.
+- Every resource is tagged `Project=emenu`, `Component=admin`, `Environment=prod` through the provider's `default_tags`.
 
 ## Deployment
 
-[`docker-deploy.yml`](.github/workflows/docker-deploy.yml):
+[`deploy.yml`](.github/workflows/deploy.yml):
 
 | Event | What runs |
 |---|---|
-| Pull request into `dev` or `master` | Tests with coverage. No AWS access |
-| Push to `dev` | Tests, then build the image with dev settings, push it to the dev ECR repository and deploy it to dev ECS |
-| Push to `master` | Tests, then approval in the `prod` GitHub Environment, then the same build and deploy for prod |
+| Pull request into `dev` or `master`, push to `dev` | Lint, tests with coverage, build. No AWS access |
+| Push to `master` | The same, then approval in the `prod` GitHub Environment, then build with prod settings, upload to S3 and invalidate CloudFront |
 
-- **No stored AWS keys:** the deploy job assumes an IAM role through GitHub's OIDC provider. Each role trusts only this repository's matching GitHub Environment.
-- **Rolling deploy:** the job registers a new task definition revision with the new image and waits until the ECS service is stable.
-- **Service switched off?** If the ECS service doesn't exist (turned off to save cost), the job still pushes the image and skips the deploy. The image tag is the first 10 characters of the commit SHA.
+- **No stored AWS keys:** the deploy job assumes an IAM role through GitHub's OIDC provider. The role trusts only this repository's `prod` Environment.
+- **Caching:** files under `assets/` have a content hash in their name, so they're cached for a year and old ones are kept for anyone with the admin already open. `index.html` is revalidated on every request, and the invalidation clears CloudFront's copies after each deploy.
+- **Settings:** the prod Environment holds the 7 `VITE_*` values, `S3_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID` and `AWS_ROLE_ARN`. The job stops early if one is missing.
+
+## Architecture history
+
+Until December 2026 the admin ran as an nginx container on Amazon ECS Fargate behind an Application Load Balancer, in its own VPC, with images in ECR. It worked, but the load balancer alone cost around US$20 a month with no users, so the service was switched off between releases. Each time it came back, the new load balancer had a new DNS name, so DNS had to be updated, and invite links didn't work while it was off.
+
+The admin is a static single-page app, so S3 and CloudFront do the same job without servers: always on, about a dollar a month, and nothing to turn on at launch. The ECS version is kept at the tag [`ecs-fargate-final`](https://github.com/saJeremyQin/eMenu-admin/tree/ecs-fargate-final) (Terraform modules for the VPC, ECS and ALB, the Dockerfile, nginx config and the image pipeline).
 
 ## Related projects
 
@@ -125,4 +128,4 @@ terraform destroy -target=module.platform_infra -var-file=prod.tfvars   # turn t
 
 ## Branching
 
-`feature/*` → `dev` → `master`. Every change is merged through a pull request; `dev` deploys to the dev account and `master` to production.
+`feature/*` → `dev` → `master`. Every change is merged through a pull request; `master` deploys to production after approval.
