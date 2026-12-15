@@ -41,4 +41,6 @@ terraform.tfvars
 test-results/
 playwright-report/
 .env.e2e
-coverage/
+coverage/# Terraform plan files can hold values from state: never commit them
+tfplan
+*.tfplan

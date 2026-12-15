@@ -4,7 +4,8 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 
 export default [
-  { ignores: ['dist', 'coverage'] },
+  // infra/ holds the CloudFront function: plain cloudfront-js, not part of the app.
+  { ignores: ['dist', 'coverage', 'infra'] },
   {
     files: ['**/*.{js,jsx}'],
     languageOptions: {
