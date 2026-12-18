@@ -23,6 +23,7 @@ import CreateRestaurant from './pages/CreateRestaurant/CreateRestaurant';
 import RestaurantInfo from './pages/RestaurantInfo/RestaurantInfo';
 import SubscriptionPlan from './pages/SubscriptionPlan/SubscriptionPlan';
 import WaiterRegister from './pages/WaiterRegister/WaiterRegister';
+import SettingsPage from './pages/SettingsPage/SettingsPage';
 import RestaurantGuard from './components/guards/RestaurantGuard';
 import NoRestaurantGuard from './components/guards/NoRestaurantGuard';
 import PermissionGuard from './components/guards/PermissionGuard';
@@ -126,6 +127,15 @@ const AuthLayoutManager = () => {
                 <LayoutStandard>
                   <PermissionGuard permission="viewSubscriptionPlan">
                     <SubscriptionPlan />
+                  </PermissionGuard>
+                </LayoutStandard>
+              } />
+
+              {/* Settings (kitchen printer) - only for OWNER */}
+              <Route path="/settings" element={
+                <LayoutStandard>
+                  <PermissionGuard permission="viewSettings">
+                    <SettingsPage />
                   </PermissionGuard>
                 </LayoutStandard>
               } />
