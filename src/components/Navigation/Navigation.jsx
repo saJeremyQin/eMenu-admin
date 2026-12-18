@@ -44,7 +44,7 @@ const Navigation = () => {
         
         {/* Settings - only for OWNER */}
         {hasPermission('viewSettings', userRole) && (
-          <li><Link to="/settings" className={isActive('/settings') ? styles.active : ''}><span aria-hidden="true" role="img">⚙️</span>Setting</Link></li>
+          <li><Link to="/settings" className={isActive('/settings') ? styles.active : ''}><span aria-hidden="true" role="img">⚙️</span>Settings</Link></li>
         )}
       </ul>
     </nav>
